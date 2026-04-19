@@ -1,101 +1,147 @@
-## Distributed Data Lake Explorer
+# Distributed Data Lake Explorer
 
-A full-stack, decoupled data lake application built to demonstrate modern data engineering principles. This project allows users to write and execute distributed SQL queries against raw CSV files stored in an S3-compatible object storage, visualized in real-time through a custom React UI.
+A professional, full-stack proof of concept for a local data lake and analytics platform built with Trino, MinIO, Flask, and Vanilla JavaScript.
 
-## 🏗️ Architecture & Tech Stack
+This repository demonstrates a modern analytics architecture that enables distributed SQL queries against raw data stored in object storage, with results rendered in an interactive dashboard.
 
-This project follows a strict separation of concerns (Storage ➔ Compute ➔ API ➔ UI), mirroring enterprise cloud architectures locally using Docker.
+## Key Capabilities
+- Run read-only SQL queries against CSV datasets using Trino
+- Store source data in MinIO as S3-compatible object storage
+- Expose a secured Flask API for query execution
+- Display results in a web dashboard with tables and charts
+- Containerize services using Docker Compose for easy local deployment
 
-- **Frontend (UI):** React, Vite, Axios, Recharts
-- **Backend (API):** Python, Flask, Flask-CORS, Trino Python Client
-- **Compute Engine:** Trino (Distributed SQL Query Engine)
-- **Object Storage:** MinIO (S3-Compatible)
-- **Metadata Management:** Hive Metastore (Local File Connector)
-- **Infrastructure:** Docker & Docker Compose
+## Architecture Overview
+```text
+Frontend (HTML, CSS, Vanilla JS)
+        ↓
+Flask API (query validation and proxy)
+        ↓
+Trino (distributed SQL engine)
+        ↓
+MinIO (object storage)
+```
 
-### Data Flow
-`User Input (React)` ➔ `Flask API (Validation)` ➔ `Trino (Query)` ➔ `MinIO (Storage)` ➔ `JSON Response` ➔ `React Charts/Tables`
+## Technology Stack
+- Frontend: HTML, CSS, Vanilla JavaScript
+- - Backend: Flask, Flask-CORS, Trino Python client, python-dotenv
+- Query engine: Trino
+- Storage: MinIO (S3-compatible)
+- Metadata: Hive metastore (file-based)
+- Orchestration: Docker, Docker Compose
 
----
-
-## 📋 Prerequisites
-
-Before running this project, ensure you have the following installed on your machine:
-- [Docker Desktop](https://www.docker.com/products/docker-desktop/)
-- [Python 3.x](https://www.python.org/downloads/)
-- [Node.js & npm](https://nodejs.org/)
-
----
-
-## 🚀 Quick Start Guide
-
-Follow these steps to bring the entire data lake infrastructure online.
-
-### Step 1: Start the Data Infrastructure (Docker)
-This spins up the MinIO storage bucket and the Trino compute cluster.
-```bash
-# Navigate to the project root
-cd trino-project
-
-# Start the containers in the background
-docker compose up -d
-Note: The raw data file (hr_data_cleaned.csv) is pre-mapped to the MinIO container via local volumes, and Trino is configured via interviewdetails123.properties to catalog this data automatically.
-
-Step 2: Start the Backend API (Flask)
-The stateless Python API acts as a secure bridge between the frontend and the Trino database.
-
-Bash
-# Open a new terminal and navigate to the backend
-cd backend
-
-# Create and activate a virtual environment (Windows)
-python -m venv venv
-.\venv\Scripts\activate
-# (For Mac/Linux use: source venv/bin/activate)
-
-# Install dependencies
-pip install flask flask-cors trino
-
-# Run the Flask server
-python app.py
-The API will now be listening on http://127.0.0.1:5000.
-
-Step 3: Start the Frontend UI (React)
-The frontend provides an interactive SQL editor and real-time visualization dashboards.
-
-Bash
-# Open a new terminal and navigate to the frontend
-cd frontend
-
-# Install Node dependencies
-npm install
-
-# Start the Vite development server
-npm run dev
-The UI will now be available at http://localhost:5173/.
-
-🔒 Security Features Built-In
-Query Interception: The Flask backend strictly validates incoming requests, rejecting DROP, DELETE, or ALTER commands before they reach the compute cluster.
-
-CORS Protection: Cross-Origin Resource Sharing is strictly configured to protect API endpoints.
-
-Network Isolation: Trino and MinIO communicate internally via a secure Docker bridge network.
-
-📂 Project Structure (Monorepo)
-Plaintext
+## Repository Structure
+```text
 trino-project/
-├── docker-compose.yml                 # Infrastructure orchestration
-├── interviewdetails123.properties     # Trino Hive catalog configuration
-│
-├── minio_data/                        # Local volume for MinIO Object Storage
-├── trino_metadata/                    # Local volume for Hive Metastore
-│
-├── backend/                           # Python Flask API
-│   ├── app.py                         # API routes, security, and DB connection
-│   └── requirements.txt               
-│
-└── frontend/                          # React + Vite UI
-    ├── src/
-    │   ├── App.jsx                    # Core UI, Axios calls, and Recharts logic
-    │   └── main.jsx                   
+├── docker-compose.yml
+├── interviewdetails123.properties
+├── minio_data/           # Local object storage data (not committed)
+├── trino_metadata/       # Trino/Hive metadata storage (not committed)
+├── backend/
+│   ├── app.py
+│   └── requirements.txt
+└── frontend/
+    ├── index.html
+    ├── main.js
+    ├── style.css
     └── package.json
+```
+
+## Setup Instructions
+### Prerequisites
+- Docker & Docker Compose
+- Python 3.x
+- Node.js (for the frontend development server)
+
+### 1. Start infrastructure
+```bash
+git clone <your-repo-url>
+cd trino-project
+docker compose up -d
+```
+
+This starts:
+- MinIO at `http://localhost:9001`
+- Trino at `http://localhost:8080`
+
+Default MinIO credentials:
+- username: `minioadmin`
+- password: `minioadmin`
+
+### 2. Configure backend
+```bash
+cd backend
+python -m venv venv
+venv\Scripts\activate      # Windows
+# source venv/bin/activate  # Linux/Mac
+pip install -r requirements.txt
+
+# Create .env file
+echo TRINO_API_KEY=your_secret_key > .env
+
+python app.py
+```
+
+The Flask backend runs at:
+- `http://127.0.0.1:5000`
+
+### 3. Launch frontend
+```bash
+cd ../frontend
+npm install
+npm run dev
+```
+
+The frontend will be available at:
+- `http://localhost:5173`
+
+## How It Works
+1. The user enters a SQL query in the UI.
+2. The frontend sends the query to the Flask backend.
+3. The backend validates the request and enforces simple security rules.
+4. Trino executes the query against data stored in MinIO.
+5. The backend returns results as JSON.
+6. The dashboard renders results in a table and charts.
+
+## Features
+## Features
+- Read-only SQL query execution (SELECT / SHOW only)
+- Frontend visualization with dynamic charts
+- Secure API access using:
+  - CORS protection
+  - IP whitelisting
+  - Query validation
+  - Environment-based API key management (.env)
+
+  ## Security Layers
+- Layer 1: CORS restriction (only local frontend allowed)
+- Layer 2: IP whitelisting for API access
+- Layer 3: SQL query whitelisting (prevents DROP/DELETE)
+- Layer 4: Environment-based secret management using .env
+
+## Sample Queries
+```sql
+SHOW TABLES;
+
+SELECT * FROM employees LIMIT 10;
+
+SELECT department_name, COUNT(*)
+FROM employees
+GROUP BY department_name
+ORDER BY COUNT(*) DESC;
+```
+
+## Notes
+- `minio_data/` and `trino_metadata/` contain local runtime data and metadata.
+- These folders are not intended to be committed to source control.
+- Trino is configured to query data via a Hive-compatible connector.
+
+## Future Improvements
+- Add user authentication and role-based access control
+- Implement query history and audit logging
+- Provide a dataset upload flow in the frontend
+- Add query caching and performance tuning
+- Support Kubernetes deployment for production-like environments
+
+## Summary
+This project provides a simple, local example of a distributed query platform using open-source tools. It is designed for experimentation, learning, and prototyping data lake workflows.

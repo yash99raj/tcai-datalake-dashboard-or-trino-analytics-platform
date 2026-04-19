@@ -1,7 +1,7 @@
 import './style.css'
 
 let currentChart = null; 
-let globalColumns = []; // Store data so we can redraw charts without re-querying
+let globalColumns = []; 
 let globalRows = [];
 
 // DOM Elements
@@ -24,15 +24,15 @@ runBtn.addEventListener('click', async () => {
   chartControls.style.display = 'none'; // Hide controls while loading
 
   try {
-    // Send the user's custom query instead of the hardcoded one!
+    // Send the user's custom query instead of the hardcoded one
     const response = await fetch('http://127.0.0.1:5000/query', {
-      method: 'POST',
-      headers: { 
-        'Content-Type': 'application/json',
-        'X-API-Key': 'trino-secure-key-2026' // Our new security pass!
-      },
-      body: JSON.stringify({ query: customQuery }) 
-    });
+    method: 'POST',
+    headers: {
+        'Content-Type': 'application/json'
+        
+    },
+    body: JSON.stringify({ query: customQuery })
+});
 
     if (!response.ok) throw new Error('Query Failed. Check your SQL syntax.');
 
@@ -56,7 +56,6 @@ runBtn.addEventListener('click', async () => {
 function setupChartControls(columns) {
   if (!columns || columns.length === 0) return;
 
-  // Populate the "Group By" dropdown with the columns we just got back
   chartColumnSelect.innerHTML = '';
   columns.forEach((col, index) => {
     const option = document.createElement('option');
@@ -65,7 +64,6 @@ function setupChartControls(columns) {
     chartColumnSelect.appendChild(option);
   });
 
-  // Default to the second column (usually a good categorical column like 'Department') if it exists
   if (columns.length > 1) {
     chartColumnSelect.value = 1;
   }
@@ -73,11 +71,9 @@ function setupChartControls(columns) {
   // Show the controls
   chartControls.style.display = 'flex';
 
-  // Draw the initial chart
   renderChart();
 }
 
-// Listen for changes on the dropdowns to instantly redraw the chart
 chartColumnSelect.addEventListener('change', renderChart);
 chartTypeSelect.addEventListener('change', renderChart);
 
@@ -91,7 +87,6 @@ function renderChart() {
   
   const counts = {};
 
-  // Group data based on the user's selected column
   globalRows.forEach(row => {
     const value = row[targetColIndex] !== null ? row[targetColIndex] : 'NULL';
     counts[value] = (counts[value] || 0) + 1;
@@ -155,16 +150,12 @@ const suggestButtons = document.querySelectorAll('.suggest-btn');
 
 suggestButtons.forEach(btn => {
   btn.addEventListener('click', (event) => {
-    // Prevent the button from doing anything weird
     event.preventDefault();
     
-    // 1. Grab the SQL query hidden inside the button's data-query attribute
     const queryToRun = btn.getAttribute('data-query');
     
-    // 2. Put that text into the text area so the user can see it
     sqlInput.value = queryToRun;
     
-    // 3. Automatically click the big blue "Execute Query" button for them!
     runBtn.click(); 
   });
 });
