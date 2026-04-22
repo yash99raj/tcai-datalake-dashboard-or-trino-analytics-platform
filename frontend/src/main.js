@@ -38,7 +38,7 @@ runBtn.addEventListener('click', async () => {
 
     const result = await response.json();
     globalColumns = result.columns;
-    globalRows = result.data;
+    globalRows = result.rows;
     
     // Draw the HTML Table
     renderTable(globalColumns, globalRows, tableContainer);
@@ -127,18 +127,18 @@ function renderChart() {
 // 4. Draw the Table
 function renderTable(columns, rows, container) {
   if (!rows || rows.length === 0) {
-    container.innerHTML = '<p>No data returned.</p>';
+    container.innerHTML = '<div class="empty-state"><div class="empty-state-icon">📭</div><div class="empty-state-text">No data returned.</div></div>';
     return;
   }
 
-  let html = '<table style="width: 100%; border-collapse: collapse; text-align: left; font-size: 13px;">';
-  html += '<thead><tr style="background-color: #f8fafc; border-bottom: 2px solid #cbd5e1;">';
-  columns.forEach(col => { html += `<th style="padding: 12px; color: #334155;">${col}</th>`; });
+  let html = '<table>';
+  html += '<thead><tr>';
+  columns.forEach(col => { html += `<th>${col}</th>`; });
   html += '</tr></thead><tbody>';
   
   rows.forEach(row => {
-    html += '<tr style="border-bottom: 1px solid #f1f5f9; hover:bg-slate-50">';
-    row.forEach(cell => { html += `<td style="padding: 10px; color: #475569;">${cell !== null ? cell : '<span style="color:#cbd5e1">NULL</span>'}</td>`; });
+    html += '<tr>';
+    row.forEach(cell => { html += `<td>${cell !== null ? cell : '<span style="color: var(--text-muted); font-style: italic;">NULL</span>'}</td>`; });
     html += '</tr>';
   });
   
