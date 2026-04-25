@@ -69,8 +69,43 @@
           <div class="card-badge">Interactive</div>
         </div>
 
+        <div class="upload-section"
+          style="margin-bottom: 24px; padding: 16px; background: #f8fafc; border-radius: 8px; border: 1px dashed #cbd5e1; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: space-between;">
+          <div style="flex: 1; min-width: 200px;">
+            <label for="csvFile"
+              style="display: block; font-size: 13px; font-weight: 600; color: #475569; margin-bottom: 8px;">1. Upload
+              New Dataset (CSV)</label>
+            <input type="file" id="csvFile" accept=".csv" style="width: 100%; font-family: inherit; color: #0f172a;" />
+          </div>
+          <button id="uploadBtn" class="btn-primary"
+            style="background-color: #10b981; border-color: #10b981; margin-top: 14px;">
+            ⬆️ Ingest to Lake
+          </button>
+        </div>
+        <div id="schemaDictionary"
+          style="display: none; background: #f8fafc; padding: 16px; border-radius: 12px; margin-bottom: 24px; border: 1px solid #e2e8f0; box-shadow: 0 2px 4px rgba(0,0,0,0.05);">
+          <h3 style="margin-top: 0; color: #0f172a; font-size: 16px; display: flex; align-items: center; gap: 8px;">
+            📚 Schema Dictionary
+          </h3>
+          <p style="font-size: 13px; color: #475569; margin-bottom: 12px;">
+            Your file has been sanitized for Trino. Use these exact <strong>SQL Names</strong> in your queries:
+          </p>
+          <div style="max-height: 250px; overflow-y: auto;">
+            <table style="width: 100%; text-align: left; border-collapse: collapse; font-size: 13px;">
+              <thead style="position: sticky; top: 0; background: #f8fafc;">
+                <tr style="border-bottom: 2px solid #cbd5e1;">
+                  <th style="padding: 8px; color: #475569;">Original CSV Name</th>
+                  <th style="padding: 8px; color: #2563eb;">SQL Column Name</th>
+                </tr>
+              </thead>
+              <tbody id="mappingTableBody">
+              </tbody>
+            </table>
+          </div>
+        </div>
+
         <div class="input-group">
-          <label for="sqlInput">Enter SQL Query:</label>
+          <label for="sqlInput">2. Enter SQL Query:</label>
           <div class="input-wrapper">
             <textarea id="sqlInput" spellcheck="false" placeholder="Type your SQL query here...">SHOW TABLES</textarea>
           </div>
@@ -80,17 +115,18 @@
           <span class="suggestions-label">Quick Actions:</span>
           <button class="suggest-btn" data-query="SHOW TABLES">View All Tables</button>
 
-          <button class="suggest-btn" data-query="SELECT * FROM employees LIMIT 10">Sample HR Data</button>
+          <button class="suggest-btn" data-query="SELECT 
+    AVG(TRY_CAST(current_package AS DOUBLE)) AS avg_package,
+    MAX(TRY_CAST(current_package AS DOUBLE)) AS max_package,
+    MIN(TRY_CAST(current_package AS DOUBLE)) AS min_package
+FROM datalake.analytic.hr_data_cleaned;">Salary (Package) Analysis</button>
 
           <button class="suggest-btn" data-query="SELECT 
     status, 
-    COUNT(*) AS total_candidates 
-FROM 
-    employees 
-GROUP BY 
-    status 
-ORDER BY 
-    total_candidates DESC">Candidate Status Count</button>
+    COUNT(*) AS total
+FROM datalake.analytic.hr_data_cleaned
+GROUP BY status
+ORDER BY total DESC;">Candidate Status Count</button>
         </div>
 
         <button id="runQueryBtn" class="btn-primary">
@@ -106,7 +142,7 @@ ORDER BY
         <div id="chartControls">
           <div class="chart-control-group">
             <span class="chart-label">
-              📊 Visualization  
+              📊 Visualization
             </span>
             <select id="chartType">
               <option value="pie">Pie Chart</option>
@@ -130,23 +166,28 @@ ORDER BY
 
     <div class="faq-section">
       <h2 class="faq-heading">Frequently Asked Questions</h2>
-      
+
       <div class="faq-grid">
         <div class="faq-card">
           <h4 class="faq-question">What is TCAI Datalake?</h4>
-          <p class="faq-answer">TCAI Datalake is a centralized repository that allows you to store all your structured and unstructured data at any scale, enabling you to run analytics using our high-performance Trino engine.</p>
+          <p class="faq-answer">TCAI Datalake is a centralized repository that allows you to store all your structured
+            and unstructured data at any scale, enabling you to run analytics using our high-performance Trino engine.
+          </p>
         </div>
         <div class="faq-card">
           <h4 class="faq-question">How fast are the queries?</h4>
-          <p class="faq-answer">Powered by Trino's distributed SQL engine, queries are executed in parallel, often returning results across petabytes of data in just seconds.</p>
+          <p class="faq-answer">Powered by Trino's distributed SQL engine, queries are executed in parallel, often
+            returning results across petabytes of data in just seconds.</p>
         </div>
         <div class="faq-card">
           <h4 class="faq-question">Is my data secure?</h4>
-          <p class="faq-answer">Yes, we implement enterprise-grade security protocols, including encryption at rest and in transit, alongside strict access control mechanisms.</p>
+          <p class="faq-answer">Yes, we implement enterprise-grade security protocols, including encryption at rest and
+            in transit, alongside strict access control mechanisms.</p>
         </div>
         <div class="faq-card">
           <h4 class="faq-question">Can I visualize my results?</h4>
-          <p class="faq-answer">Absolutely! Once you run a query, our integrated dashboard provides multiple visualization options like bar, pie, and line charts to analyze your data instantly.</p>
+          <p class="faq-answer">Absolutely! Once you run a query, our integrated dashboard provides multiple
+            visualization options like bar, pie, and line charts to analyze your data instantly.</p>
         </div>
       </div>
     </div>

@@ -18,25 +18,39 @@ def clean_column_name(col_name):
 
 def generate_trino_schema(file_path):
     """
-    Reads the CSV and maps every column to VARCHAR to satisfy Hive constraints.
+    Reads the CSV, maps every column to VARCHAR to satisfy Hive constraints,
+    and returns a mapping dictionary of the original names to cleaned names.
     """
     df = pd.read_csv(file_path, nrows=1) # We only need 1 row to get column names now!
     
     schema_parts = []
+    mapping = {}  # NEW: Initialize the mapping dictionary
     
     for col in df.columns:
         clean_col = clean_column_name(col)
+        
+        # Store the Original -> Cleaned relationship
+        mapping[col] = clean_col
+        
         # Trino Hive CSV format REQUIRES everything to be a VARCHAR
         sql_type = 'VARCHAR' 
             
         schema_parts.append(f"{clean_col} {sql_type}")
         
     final_sql_schema = ",\n    ".join(schema_parts)
-    return final_sql_schema
+    
+    # CRITICAL: We now return TWO variables
+    return final_sql_schema, mapping
 
 if __name__ == "__main__":
     print("Testing Schema Guesser...")
     try:
-        print(generate_trino_schema("hr_data_cleaned.csv"))
+        # Unpack the two returned variables
+        schema_string, schema_mapping = generate_trino_schema("hr_data_cleaned.csv")
+        
+        print("--- Generated SQL Schema ---")
+        print(schema_string)
+        print("\n--- Column Mapping Dictionary ---")
+        print(schema_mapping)
     except Exception as e:
         print(f"Error: {e}")

@@ -1,5 +1,7 @@
 import os
 import tempfile
+
+import re
 from flask import Flask, request, jsonify, abort
 from flask_cors import CORS
 import trino
@@ -15,6 +17,24 @@ load_dotenv()
 
 app = Flask(__name__)
 
+# ── Schema bootstrap ─────────────────────────────────────────────────────────
+CATALOG = 'datalake'
+SCHEMA  = 'analytic'
+
+def ensure_schema_exists():
+    """Create the analytic schema inside the datalake catalog if it doesn't exist."""
+    try:
+        conn = trino.dbapi.connect(
+            host='localhost', port=8080, user='admin',
+            catalog=CATALOG, schema=SCHEMA
+        )
+        cur = conn.cursor()
+        cur.execute(f"CREATE SCHEMA IF NOT EXISTS {CATALOG}.{SCHEMA}")
+        cur.fetchall()
+        print(f"✅ Schema {CATALOG}.{SCHEMA} is ready.")
+    except Exception as e:
+        print(f"⚠️  Could not ensure schema (Trino may not be up yet): {e}")
+
 # Verify the .env file exists and loaded correctly
 VALID_API_KEY = os.getenv("TRINO_API_KEY")
 if not VALID_API_KEY:
@@ -24,7 +44,7 @@ if not VALID_API_KEY:
 CORS(app, origins=["http://localhost:5173", "http://127.0.0.1:5173"])
 
 # You can extend this list later with office or staging IPs.
-ALLOWED_IPS = {"127.0.0.1", "localhost"}
+ALLOWED_IPS = {"127.0.0.1", "::1", "localhost"}
 
 @app.before_request
 def limit_remote_addr():
@@ -45,7 +65,7 @@ def run_query():
     sql_query = data['query'].strip().rstrip(';').strip()
     
     # Security Whitelist: Only allow SELECT and SHOW queries
-    if not sql_query.strip().upper().startswith(("SELECT", "SHOW")):
+    if not sql_query.strip().upper().startswith(("SELECT", "SHOW","DESCRIBE", "WITH")):
         return jsonify({'error': 'Security blocked: Only SELECT and SHOW queries are allowed'}), 403
 
     try:
@@ -54,9 +74,10 @@ def run_query():
             host='localhost',
             port=8080,
             user='admin',
-            catalog='interviewdetails123',  # Using your required Hive Metastore catalog
-            schema='hr'
+            catalog=CATALOG,
+            schema=SCHEMA
         )
+        print("✅ Trino engine started and connected to MinIO")
         cur = conn.cursor()
         cur.execute(sql_query)
         rows = cur.fetchall()
@@ -74,85 +95,86 @@ def run_query():
 
 # ROUTE 2: THE AUTOMATED INGESTION PIPELINE
 @app.route('/ingest', methods=['POST'])
-def ingest_data():
-
+def ingest_csv():
     # 1. Security Check
-    api_key = request.headers.get('X-API-Key')
+    api_key = request.headers.get('X-API-KEY')
+    print(f"DEBUG - API key received: {'[VALID]' if api_key == VALID_API_KEY else '[INVALID]'}")
     if api_key != VALID_API_KEY:
-        abort(401, description="Invalid or missing API Key")
+        abort(401)  # Unauthorized
 
-    # 2. Grab the uploaded file
+    # 2. Check if file is in the request
     if 'file' not in request.files:
-        return jsonify({"error": "No file part in the request"}), 400
+        return jsonify({'error': 'No file part'}), 400
     
     file = request.files['file']
     if file.filename == '':
-        return jsonify({"error": "No file selected"}), 400
+        return jsonify({'error': 'No selected file'}), 400
 
     if file and file.filename.endswith('.csv'):
-        # Secure the filename (removes spaces/weird characters)
+        # Save file temporarily
         filename = secure_filename(file.filename)
-        
-        # Save it temporarily so our scripts can read it
         temp_dir = tempfile.gettempdir()
-        temp_path = os.path.join(temp_dir, filename)
-        file.save(temp_path)
+        temp_file_path = os.path.join(temp_dir, filename)
+        file.save(temp_file_path)
 
         try:
-            # Step A: Guess the Schema (Pandas)
-            print(f"Analyzing schema for {filename}...")
-            sql_schema = generate_trino_schema(temp_path)
+            # 3. Infer Schema
+            schema_string, schema_mapping = generate_trino_schema(temp_file_path)
             
-            # Step B: Upload to MinIO
-            print("Uploading to MinIO...")
-            table_name, s3_path = upload_to_minio(temp_path)
+            # 4. Clean Table Name & Upload to MinIO (THE FIX)
+            # Extracts filename, lowercases it, and replaces bad chars with underscores
+            table_name = re.sub(r'[^a-z0-9_]', '_', filename.split('.')[0].lower())
             
-            # Step C: Tell Trino to create the table
-            print(f"Registering table '{table_name}' in Trino...")
-            
-            create_table_query = f"""
-            CREATE TABLE IF NOT EXISTS interviewdetails123.hr.{table_name} (
-                {sql_schema}
-            )
-            WITH (
-                format = 'CSV',
-                external_location = '{s3_path}',
-                skip_header_line_count = 1
-            )
-            """
-            
-            # Connect to Trino and execute the query
+            # Pass BOTH arguments to the uploader and expect ONE return value
+            s3_folder_path = upload_to_minio(temp_file_path, table_name)
+
+            # 5. Ensure schema exists, then connect to Trino
+            ensure_schema_exists()
             conn = trino.dbapi.connect(
                 host='localhost',
                 port=8080,
                 user='admin',
-                catalog='interviewdetails123',  # Using your required Hive Metastore catalog
-                schema='hr'
+                catalog=CATALOG,
+                schema=SCHEMA
             )
             cur = conn.cursor()
+
+            # 6. Create Table pointing to the FOLDER
+            create_table_query = f"""
+            CREATE TABLE IF NOT EXISTS datalake.analytic.{table_name} (
+                {schema_string}
+            )
+            WITH (
+                format = 'CSV',
+                external_location = '{s3_folder_path}',
+                skip_header_line_count = 1
+            )
+            """
+            
             cur.execute(create_table_query)
-            cur.fetchall() # Wait for Trino to finish
+            cur.fetchall()
             
             # Clean up the temporary file
-            os.remove(temp_path)
-            
+            os.remove(temp_file_path)
+
+            # THE FIX: Send the schema_mapping back to the browser
             return jsonify({
-                "status": "success",
-                "message": f"Table '{table_name}' successfully ingested and registered!",
-                "table_name": table_name,
-                "s3_location": s3_path
+                'message': f'Successfully ingested {filename} into table {table_name}',
+                'table': table_name,
+                'location': s3_folder_path,
+                'schema_mapping': schema_mapping  
             }), 200
-            
+
         except Exception as e:
-            # If anything fails, clean up the temp file and return the error
-            if os.path.exists(temp_path):
-                os.remove(temp_path)
-            return jsonify({"error": str(e)}), 500
-            
-    return jsonify({"error": "Only .csv files are supported"}), 400
+            if os.path.exists(temp_file_path):
+                os.remove(temp_file_path)
+            return jsonify({'error': str(e)}), 500
+
+    return jsonify({'error': 'Invalid file format. Only CSV allowed.'}), 400
 
 
 
 # SERVER START
 if __name__ == '__main__':
+    ensure_schema_exists()   # Bootstrap schema on startup
     app.run(port=5000, debug=True)

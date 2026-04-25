@@ -12,7 +12,84 @@ const chartColumnSelect = document.getElementById('chartColumn');
 const chartTypeSelect = document.getElementById('chartType');
 const tableContainer = document.getElementById('tableContainer');
 
-// 1. Listen for the Execute Button
+// --- 1. UPLOAD & INGESTION LOGIC ---
+// Make sure you have an input with id="csvFile" and a button with id="uploadBtn" in your HTML
+const uploadBtn = document.getElementById('uploadBtn');
+const fileInput = document.getElementById('csvFile');
+
+if (uploadBtn && fileInput) {
+    uploadBtn.addEventListener('click', async () => {
+        const file = fileInput.files[0];
+        if (!file) {
+            alert("Please select a CSV file first!");
+            return;
+        }
+
+        const formData = new FormData();
+        formData.append('file', file);
+
+        try {
+            // Send the file to your Flask backend
+            const response = await fetch('http://127.0.0.1:5000/ingest', {
+                method: 'POST',
+                body: formData,
+                // Note: If you enforce API keys in the frontend, add the headers here
+                headers: {
+                    'X-API-KEY': 'mysecretkey123' // Replace with your exact .env key!
+                }
+            });
+
+            const result = await response.json();
+
+            if (response.ok) {
+                alert("Success: " + result.message); 
+                
+                // Trigger the dictionary display!
+                if (result.schema_mapping) {
+                    displaySchemaMapping(result.schema_mapping);
+                }
+                
+                // Helpful bonus: auto-fill the SQL box with the new table name
+                if (result.table) {
+                    sqlInput.value = `SELECT * FROM datalake.analytic.${result.table} LIMIT 10;`;
+                }
+            } else {
+                alert("Upload Error: " + result.error);
+            }
+        } catch (error) {
+            console.error("Upload failed", error);
+            alert("Failed to connect to the backend ingestion route.");
+        }
+    });
+}
+
+// --- 2. SCHEMA DICTIONARY RENDERER ---
+function displaySchemaMapping(mapping) {
+    const dictionaryDiv = document.getElementById('schemaDictionary');
+    const tbody = document.getElementById('mappingTableBody');
+    
+    // Clear any previous mappings
+    tbody.innerHTML = ''; 
+
+    // Loop through the dictionary and create table rows
+    for (const [originalName, sqlName] of Object.entries(mapping)) {
+        const tr = document.createElement('tr');
+        tr.style.borderBottom = "1px solid #e2e8f0";
+        tr.innerHTML = `
+            <td style="padding: 8px; color: #64748b;">${originalName}</td>
+            <td style="padding: 8px; font-weight: 600; color: #0f172a; font-family: monospace;">
+                ${sqlName}
+            </td>
+        `;
+        tbody.appendChild(tr);
+    }
+    
+    // Reveal the dictionary to the user
+    dictionaryDiv.style.display = 'block';
+}
+
+
+// --- 3. QUERY EXECUTION LOGIC ---
 runBtn.addEventListener('click', async () => {
   const customQuery = sqlInput.value.trim();
   if (!customQuery) {
@@ -24,26 +101,20 @@ runBtn.addEventListener('click', async () => {
   chartControls.style.display = 'none'; // Hide controls while loading
 
   try {
-    // Send the user's custom query instead of the hardcoded one
     const response = await fetch('http://127.0.0.1:5000/query', {
-    method: 'POST',
-    headers: {
-        'Content-Type': 'application/json'
-        
-    },
-    body: JSON.stringify({ query: customQuery })
-});
-
-    if (!response.ok) throw new Error('Query Failed. Check your SQL syntax.');
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ query: customQuery })
+    });
 
     const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Query Failed. Check your SQL syntax.');
+
     globalColumns = result.columns;
     globalRows = result.rows;
     
-    // Draw the HTML Table
+    // Draw the HTML Table & Setup Charts
     renderTable(globalColumns, globalRows, tableContainer);
-    
-    // Setup Chart Configurator
     setupChartControls(globalColumns);
 
   } catch (error) {
@@ -52,7 +123,8 @@ runBtn.addEventListener('click', async () => {
   }
 });
 
-// 2. Setup the Dropdowns for the Chart
+
+// --- 4. SETUP CHART DROPDOWNS ---
 function setupChartControls(columns) {
   if (!columns || columns.length === 0) return;
 
@@ -68,16 +140,15 @@ function setupChartControls(columns) {
     chartColumnSelect.value = 1;
   }
 
-  // Show the controls
   chartControls.style.display = 'flex';
-
   renderChart();
 }
 
 chartColumnSelect.addEventListener('change', renderChart);
 chartTypeSelect.addEventListener('change', renderChart);
 
-// 3. Draw the Chart dynamically based on UI selections
+
+// --- 5. RENDER CHART LOGIC ---
 function renderChart() {
   if (!globalRows || globalRows.length === 0) return;
 
@@ -95,9 +166,7 @@ function renderChart() {
   const chartLabels = Object.keys(counts);
   const chartData = Object.values(counts);
 
-  if (currentChart) {
-    currentChart.destroy();
-  }
+  if (currentChart) currentChart.destroy();
 
   const ctx = document.getElementById('myChart').getContext('2d');
   currentChart = new Chart(ctx, {
@@ -124,7 +193,8 @@ function renderChart() {
   });
 }
 
-// 4. Draw the Table
+
+// --- 6. RENDER TABLE LOGIC ---
 function renderTable(columns, rows, container) {
   if (!rows || rows.length === 0) {
     container.innerHTML = '<div class="empty-state"><div class="empty-state-icon">📭</div><div class="empty-state-text">No data returned.</div></div>';
@@ -145,17 +215,16 @@ function renderTable(columns, rows, container) {
   html += '</tbody></table>';
   container.innerHTML = html;
 }
-// --- 5. SUGGESTION BUTTON LOGIC ---
+
+
+// --- 7. SUGGESTION BUTTON LOGIC ---
 const suggestButtons = document.querySelectorAll('.suggest-btn');
 
 suggestButtons.forEach(btn => {
   btn.addEventListener('click', (event) => {
     event.preventDefault();
-    
     const queryToRun = btn.getAttribute('data-query');
-    
     sqlInput.value = queryToRun;
-    
     runBtn.click(); 
   });
 });

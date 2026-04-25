@@ -18,7 +18,7 @@ services:
     ports:
       - "8080:8080"
     volumes:
-      - ./interviewdetails123.properties:/etc/trino/catalog/interviewdetails123.properties
+      - ./datalake.properties:/etc/trino/catalog/datalake.properties
       - ./trino_metadata:/data/trino_metadata
     depends_on:
       - minio
