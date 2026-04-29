@@ -1,5 +1,5 @@
 import './style.css'
-
+//1
 let currentChart = null; 
 let globalColumns = []; 
 let globalRows = [];
@@ -12,8 +12,21 @@ const chartColumnSelect = document.getElementById('chartColumn');
 const chartTypeSelect = document.getElementById('chartType');
 const tableContainer = document.getElementById('tableContainer');
 
+// --- SQL EDITOR GUTTER SYNC ---
+const gutter = document.querySelector('.sql-editor-gutter');
+if (gutter && sqlInput) {
+    const syncLineNumbers = () => {
+        const lines = sqlInput.value.split('\n').length;
+        gutter.innerHTML = Array.from({ length: lines }, (_, i) => `<span>${i + 1}</span>`).join('');
+    };
+    sqlInput.addEventListener('input', syncLineNumbers);
+    sqlInput.addEventListener('scroll', () => {
+        gutter.scrollTop = sqlInput.scrollTop;
+    });
+    syncLineNumbers();
+}
+
 // --- 1. UPLOAD & INGESTION LOGIC ---
-// Make sure you have an input with id="csvFile" and a button with id="uploadBtn" in your HTML
 const uploadBtn = document.getElementById('uploadBtn');
 const fileInput = document.getElementById('csvFile');
 
@@ -25,17 +38,18 @@ if (uploadBtn && fileInput) {
             return;
         }
 
-        const formData = new FormData();
-        formData.append('file', file);
+        uploadBtn.disabled = true;
+    uploadBtn.innerHTML = '<span class="loading"></span> Uploading...';
+
+    const formData = new FormData();
+    formData.append('file', file);
 
         try {
-            // Send the file to your Flask backend
             const response = await fetch('http://127.0.0.1:5000/ingest', {
                 method: 'POST',
                 body: formData,
-                // Note: If you enforce API keys in the frontend, add the headers here
                 headers: {
-                    'X-API-KEY': 'mysecretkey123' // Replace with your exact .env key!
+                    'X-API-KEY': 'mysecretkey123'
                 }
             });
 
@@ -44,14 +58,13 @@ if (uploadBtn && fileInput) {
             if (response.ok) {
                 alert("Success: " + result.message); 
                 
-                // Trigger the dictionary display!
                 if (result.schema_mapping) {
                     displaySchemaMapping(result.schema_mapping);
                 }
                 
-                // Helpful bonus: auto-fill the SQL box with the new table name
                 if (result.table) {
                     sqlInput.value = `SELECT * FROM datalake.analytic.${result.table} LIMIT 10;`;
+                    if (gutter) gutter.querySelector('span').textContent = '1';
                 }
             } else {
                 alert("Upload Error: " + result.error);
@@ -60,6 +73,10 @@ if (uploadBtn && fileInput) {
             console.error("Upload failed", error);
             alert("Failed to connect to the backend ingestion route.");
         }
+        finally {
+        uploadBtn.disabled = false;
+        uploadBtn.innerHTML = '⬆️ Ingest to Lake';
+    }
     });
 }
 
@@ -68,23 +85,17 @@ function displaySchemaMapping(mapping) {
     const dictionaryDiv = document.getElementById('schemaDictionary');
     const tbody = document.getElementById('mappingTableBody');
     
-    // Clear any previous mappings
     tbody.innerHTML = ''; 
 
-    // Loop through the dictionary and create table rows
     for (const [originalName, sqlName] of Object.entries(mapping)) {
         const tr = document.createElement('tr');
-        tr.style.borderBottom = "1px solid #e2e8f0";
         tr.innerHTML = `
-            <td style="padding: 8px; color: #64748b;">${originalName}</td>
-            <td style="padding: 8px; font-weight: 600; color: #0f172a; font-family: monospace;">
-                ${sqlName}
-            </td>
+            <td>${originalName}</td>
+            <td>${sqlName}</td>
         `;
         tbody.appendChild(tr);
     }
     
-    // Reveal the dictionary to the user
     dictionaryDiv.style.display = 'block';
 }
 
@@ -97,8 +108,13 @@ runBtn.addEventListener('click', async () => {
     return;
   }
 
-  tableContainer.innerHTML = '<p style="color: #64748b;">Executing query in Trino...</p>';
-  chartControls.style.display = 'none'; // Hide controls while loading
+  tableContainer.innerHTML = `
+    <div class="empty-state">
+      <div class="loading" style="margin-bottom: 12px;"></div>
+      <div class="empty-state-text">Executing query in Trino...</div>
+    </div>
+  `;
+  chartControls.style.display = 'none';
 
   try {
     const response = await fetch('http://127.0.0.1:5000/query', {
@@ -113,12 +129,11 @@ runBtn.addEventListener('click', async () => {
     globalColumns = result.columns;
     globalRows = result.rows;
     
-    // Draw the HTML Table & Setup Charts
     renderTable(globalColumns, globalRows, tableContainer);
     setupChartControls(globalColumns);
 
   } catch (error) {
-    tableContainer.innerHTML = `<p style="color: #ef4444; font-weight: bold;">Error: ${error.message}</p>`;
+    tableContainer.innerHTML = `<p style="color: var(--red); font-weight: bold; padding: 20px;">Error: ${error.message}</p>`;
     if (currentChart) currentChart.destroy();
   }
 });
@@ -176,7 +191,7 @@ function renderChart() {
       datasets: [{
         label: 'Row Count',
         data: chartData,
-        backgroundColor: ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6', '#06b6d4', '#ec4899', '#f97316'],
+        backgroundColor: ['#c9a84c', '#1a7a6e', '#5b9cf6', '#c084fc', '#ef4444', '#06b6d4', '#ec4899', '#f97316'],
         borderWidth: 1
       }]
     },
@@ -186,7 +201,10 @@ function renderChart() {
         title: {
           display: true,
           text: `Record Count Grouped By: ${colName}`,
-          font: { size: 14 }
+          font: { size: 14, family: "'DM Sans', sans-serif" }
+        },
+        legend: {
+          labels: { font: { family: "'DM Sans', sans-serif" } }
         }
       }
     }
@@ -197,7 +215,7 @@ function renderChart() {
 // --- 6. RENDER TABLE LOGIC ---
 function renderTable(columns, rows, container) {
   if (!rows || rows.length === 0) {
-    container.innerHTML = '<div class="empty-state"><div class="empty-state-icon">📭</div><div class="empty-state-text">No data returned.</div></div>';
+    container.innerHTML = '<div class="empty-state"><div class="empty-state-icon"><i class="fas fa-inbox"></i></div><div class="empty-state-text">No data returned.</div></div>';
     return;
   }
 
@@ -208,7 +226,7 @@ function renderTable(columns, rows, container) {
   
   rows.forEach(row => {
     html += '<tr>';
-    row.forEach(cell => { html += `<td>${cell !== null ? cell : '<span style="color: var(--text-muted); font-style: italic;">NULL</span>'}</td>`; });
+    row.forEach(cell => { html += `<td>${cell !== null ? cell : '<span style="color: var(--ink-soft); font-style: italic;">NULL</span>'}</td>`; });
     html += '</tr>';
   });
   

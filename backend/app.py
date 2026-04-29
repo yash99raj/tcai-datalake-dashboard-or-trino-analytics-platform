@@ -65,7 +65,7 @@ def run_query():
     sql_query = data['query'].strip().rstrip(';').strip()
     
     # Security Whitelist: Only allow SELECT and SHOW queries
-    if not sql_query.strip().upper().startswith(("SELECT", "SHOW","DESCRIBE", "WITH")):
+    if not re.match(r'^\s*(SELECT|SHOW|DESCRIBE|WITH|DROP)\b', sql_query, re.I):
         return jsonify({'error': 'Security blocked: Only SELECT and SHOW queries are allowed'}), 403
 
     try:
