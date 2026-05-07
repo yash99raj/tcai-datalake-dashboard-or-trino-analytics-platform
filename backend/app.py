@@ -23,17 +23,19 @@ SCHEMA  = 'analytic'
 
 def ensure_schema_exists():
     """Create the analytic schema inside the datalake catalog if it doesn't exist."""
+    print("🔍 [DEBUG] Checking Trino connection...")
     try:
         conn = trino.dbapi.connect(
             host='localhost', port=8080, user='admin',
-            catalog=CATALOG, schema=SCHEMA
+            catalog=CATALOG, schema=SCHEMA,
+            request_timeout=5  # Timeout after 5 seconds to prevent hanging
         )
         cur = conn.cursor()
         cur.execute(f"CREATE SCHEMA IF NOT EXISTS {CATALOG}.{SCHEMA}")
         cur.fetchall()
-        print(f"✅ Schema {CATALOG}.{SCHEMA} is ready.")
+        print(f"✅ [SUCCESS] Schema {CATALOG}.{SCHEMA} is ready.")
     except Exception as e:
-        print(f"⚠️  Could not ensure schema (Trino may not be up yet): {e}")
+        print(f"⚠️  [WARNING] Could not ensure schema (Trino may not be up yet): {e}")
 
 # Verify the .env file exists and loaded correctly
 VALID_API_KEY = os.getenv("TRINO_API_KEY")
@@ -96,11 +98,17 @@ def run_query():
 # ROUTE 2: THE AUTOMATED INGESTION PIPELINE
 @app.route('/ingest', methods=['POST'])
 def ingest_csv():
-    # 1. Security Check
+    # 1. Security Check (env-based)
     api_key = request.headers.get('X-API-KEY')
-    print(f"DEBUG - API key received: {'[VALID]' if api_key == VALID_API_KEY else '[INVALID]'}")
-    if api_key != VALID_API_KEY:
-        abort(401)  # Unauthorized
+    env = os.getenv("ENV", "development")
+    print(f"Running in {env} mode")
+
+
+    if env == "production":
+        if api_key != VALID_API_KEY:
+            abort(401)
+    else:
+        print("⚠️ Dev mode: API key check skipped")
 
     # 2. Check if file is in the request
     if 'file' not in request.files:
@@ -110,7 +118,7 @@ def ingest_csv():
     if file.filename == '':
         return jsonify({'error': 'No selected file'}), 400
 
-    if file and file.filename.endswith('.csv'):
+    if file and file.filename.lower().endswith('.csv'):
         # Save file temporarily
         filename = secure_filename(file.filename)
         temp_dir = tempfile.gettempdir()
@@ -176,5 +184,8 @@ def ingest_csv():
 
 # SERVER START
 if __name__ == '__main__':
-    ensure_schema_exists()   # Bootstrap schema on startup
+    print("🚀 [STARTUP] Initializing Flask Backend...")
+    ensure_schema_exists()
+
+    print("📡 [STARTUP] Flask server starting on http://localhost:5000")
     app.run(port=5000, debug=True)

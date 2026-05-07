@@ -257,4 +257,4 @@ ORDER BY
 
 ---
 
-*© 2026 The Celeritas AI. Enterprise Data Lake & Analytics Platform — v2.1*
+*© 2026 The Celeritas AI. Enterprise Data Lake & Analytics Platform — v1.0*
